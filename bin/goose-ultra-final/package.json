@@ -1,5 +1,5 @@
 {
-  "name": "goose-ultra-ide",
+  "name": "ChatFAI",
   "version": "1.0.1",
   "description": "Goose Ultra - Vibe Coding IDE",
   "main": "electron/main.js",

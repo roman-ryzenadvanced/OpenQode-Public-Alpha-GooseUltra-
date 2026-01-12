@@ -34,7 +34,7 @@ function createWindow() {
         height: 900,
         minWidth: 1024,
         minHeight: 720,
-        title: 'Goose Ultra v1.0.1',
+        title: 'ChatFAI',
         backgroundColor: '#030304', // Match theme
         show: false, // Wait until ready-to-show
         autoHideMenuBar: true, // Hide the native menu bar

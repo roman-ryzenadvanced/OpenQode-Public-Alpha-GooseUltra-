@@ -10,7 +10,6 @@ type Action =
   | { type: 'UPDATE_PROJECT'; project: Project }
   | { type: 'DELETE_PROJECT'; projectId: string }
   | { type: 'SET_MODE'; mode: GlobalMode }
-  | { type: 'SET_TAB'; tab: TabId }
   | { type: 'TRANSITION'; to: OrchestratorState }
   | { type: 'UPDATE_PLAN'; plan: string }
   | { type: 'UPDATE_FILES'; files: Record<string, string> }
@@ -79,32 +78,6 @@ type Action =
   | { type: 'TOGGLE_OLLAMA'; enabled: boolean }
   | { type: 'SET_AVAILABLE_MODELS'; models: string[] };
 
-// --- Helper: Tab Eligibility ---
-// Strictly enforces "Tab validity" rule
-export const getEnabledTabs = (state: OrchestratorState): TabId[] => {
-  switch (state) {
-    case OrchestratorState.NoProject:
-      return [TabId.Start, TabId.Discover, TabId.ViControl];
-    case OrchestratorState.ProjectSelected:
-      return [TabId.Plan, TabId.ViControl];
-    case OrchestratorState.IdeaCapture:
-    case OrchestratorState.IQExchange:
-    case OrchestratorState.Planning:
-      return [TabId.Plan, TabId.ViControl];
-    case OrchestratorState.PlanReady:
-      return [TabId.Plan, TabId.ViControl]; // User must approve before building
-    case OrchestratorState.Building:
-      return [TabId.Plan, TabId.Editor, TabId.ViControl]; // Read-only editor
-    case OrchestratorState.PreviewReady:
-    case OrchestratorState.PreviewError:
-      return [TabId.Plan, TabId.Editor, TabId.Preview, TabId.ViControl];
-    case OrchestratorState.Editing:
-      return [TabId.Plan, TabId.Editor, TabId.Preview, TabId.ViControl];
-    default:
-      return [TabId.Start, TabId.ViControl];
-  }
-};
-
 // --- Reducer ---
 const reducer = (state: OrchestratorContext, action: Action): OrchestratorContext => {
   switch (action.type) {
@@ -115,7 +88,6 @@ const reducer = (state: OrchestratorContext, action: Action): OrchestratorContex
         ...state,
         activeProject: project,
         state: OrchestratorState.ProjectSelected,
-        activeTab: TabId.Plan,
         globalMode: GlobalMode.Build
       };
     }
@@ -142,7 +114,6 @@ const reducer = (state: OrchestratorContext, action: Action): OrchestratorContex
         projects,
         activeProject: deletingActive ? null : state.activeProject,
         state: deletingActive ? OrchestratorState.NoProject : state.state,
-        activeTab: deletingActive ? TabId.Start : state.activeTab,
         plan: deletingActive ? null : state.plan,
         files: deletingActive ? {} : state.files,
         activeFile: deletingActive ? null : state.activeFile,
@@ -169,18 +140,11 @@ const reducer = (state: OrchestratorContext, action: Action): OrchestratorContex
         projects: [newProject, ...state.projects],
         activeProject: newProject,
         state: OrchestratorState.ProjectSelected,
-        activeTab: shouldSwitchToBuild ? TabId.Plan : state.activeTab,
         globalMode: shouldSwitchToBuild ? GlobalMode.Build : state.globalMode
       };
     }
     case 'SET_MODE':
       return { ...state, globalMode: action.mode };
-    case 'SET_TAB': {
-      // Guard: Check if tab is enabled for current state
-      const enabled = getEnabledTabs(state.state);
-      if (!enabled.includes(action.tab)) return state;
-      return { ...state, activeTab: action.tab };
-    }
     case 'TRANSITION':
       // Basic transition validation could go here
       return { ...state, state: action.to };
@@ -194,7 +158,7 @@ const reducer = (state: OrchestratorContext, action: Action): OrchestratorContex
     case 'UPDATE_STREAMING_CODE':
       return { ...state, streamingCode: action.code };
     case 'SELECT_FILE':
-      return { ...state, activeFile: action.filename, activeTab: TabId.Editor };
+      return { ...state, activeFile: action.filename };
     case 'ADD_LOG':
       return { ...state, timeline: [...state.timeline, action.log] };
     case 'UPDATE_LOG':
@@ -208,7 +172,6 @@ const reducer = (state: OrchestratorContext, action: Action): OrchestratorContex
         ...state,
         activeProject: null,
         state: OrchestratorState.NoProject,
-        activeTab: TabId.Start,
         plan: null,
         files: {},
         activeFile: null,
@@ -422,6 +385,9 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
         if (projects.length) {
           dispatch({ type: 'SET_PROJECTS', projects, activeProjectId: lastActive });
+        } else {
+          // If no projects exist, create a default one to ensure the app is in a valid state
+          dispatch({ type: 'CREATE_PROJECT', name: 'Default Chat' });
         }
 
         if (lastActive) {
@@ -429,7 +395,6 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
           if (Object.keys(files).length) {
             dispatch({ type: 'UPDATE_FILES', files });
             dispatch({ type: 'TRANSITION', to: OrchestratorState.PreviewReady });
-            dispatch({ type: 'SET_TAB', tab: TabId.Preview });
           }
         }
       } catch (e) {
@@ -438,14 +403,6 @@ export const OrchestratorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     })();
   }, []);
 
-  // Effect: Auto-switch tabs if current becomes invalid
-  useEffect(() => {
-    const enabled = getEnabledTabs(state.state);
-    if (!enabled.includes(state.activeTab)) {
-      // Default to first enabled tab
-      dispatch({ type: 'SET_TAB', tab: enabled[0] });
-    }
-  }, [state.state, state.activeTab]);
 
   // Effect: Persist Personas
   useEffect(() => {
