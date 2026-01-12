@@ -804,6 +804,29 @@ export const Sidebar = () => {
             )}
           </div>
 
+          {/* Local Ollama Status */}
+          <div
+            className={`flex items-center gap-2 text-xs cursor-pointer transition-colors p-2 hover:bg-white/5 rounded-lg mx-2 group`}
+            onClick={() => window.dispatchEvent(new CustomEvent('open-ai-settings'))}
+            title="Configure Local Models"
+          >
+            <div className={`w-6 h-6 rounded-lg flex items-center justify-center border ${state.chatSettings.availableModels.some(m => m.startsWith('local:'))
+              ? 'bg-purple-500/20 border-purple-500/30'
+              : 'bg-zinc-800 border-white/10'
+              }`}>
+              <Icons.Server className={`w-3.5 h-3.5 ${state.chatSettings.availableModels.some(m => m.startsWith('local:')) ? 'text-purple-400' : 'text-zinc-500'}`} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-zinc-300 text-xs font-medium">Local Models</div>
+              <div className={`text-[9px] ${state.chatSettings.availableModels.some(m => m.startsWith('local:')) ? 'text-purple-400' : 'text-zinc-600'}`}>
+                {state.chatSettings.availableModels.some(m => m.startsWith('local:')) ? `${state.chatSettings.availableModels.filter(m => m.startsWith('local:')).length} models detected` : 'Unavailable'}
+              </div>
+            </div>
+            {state.chatSettings.availableModels.some(m => m.startsWith('local:')) && (
+              <Icons.CheckCircle className="w-3.5 h-3.5 text-purple-400" />
+            )}
+          </div>
+
           {/* Model Selector Dropdown */}
           {state.chatSettings.availableModels.length > 1 && (
             <div className="px-2 mt-3">
@@ -821,6 +844,13 @@ export const Sidebar = () => {
                   <optgroup label="Ollama Cloud">
                     {state.chatSettings.availableModels.filter(m => m.startsWith('ollama:')).map(model => (
                       <option key={model} value={model}>{model.replace('ollama:', '')}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {state.chatSettings.availableModels.some(m => m.startsWith('local:')) && (
+                  <optgroup label="Local Models">
+                    {state.chatSettings.availableModels.filter(m => m.startsWith('local:')).map(model => (
+                      <option key={model} value={model}>{model.replace('local:', '')}</option>
                     ))}
                   </optgroup>
                 )}
@@ -1817,9 +1847,32 @@ export // --- AI Settings Modal (Ollama Cloud & Model Control) ---
   const [ollamaKey, setOllamaKey] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'qwen' | 'ollama'>('ollama');
+  const [activeTab, setActiveTab] = useState<'qwen' | 'ollama' | 'local'>('qwen');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [localOllamaStatus, setLocalOllamaStatus] = useState({ success: false, models: [], error: 'Checking...' });
+
+  useEffect(() => {
+    const electron = (window as any).electron;
+    if (electron?.ollama?.onStatusUpdate) {
+      const handleStatusUpdate = (status) => {
+        setLocalOllamaStatus(status);
+        if (status.success && status.models.length > 0) {
+          const localModels = status.models.map(m => `local:${m.name}`);
+          dispatch({ type: 'SET_AVAILABLE_MODELS', models: [...new Set([...state.chatSettings.availableModels, ...localModels])] });
+        }
+      };
+      electron.ollama.onStatusUpdate(handleStatusUpdate);
+
+      // Initial check
+      electron.ollama.checkStatus().then(handleStatusUpdate);
+
+      return () => {
+        electron.ollama.removeStatusListener();
+      };
+    }
+  }, [dispatch, state.chatSettings.availableModels]);
+
 
   // Official Ollama Cloud models from https://ollama.com/search?c=cloud
   const FREE_OLLAMA_MODELS = [
@@ -1940,6 +1993,16 @@ export // --- AI Settings Modal (Ollama Cloud & Model Control) ---
             <Icons.Cpu className="w-4 h-4" />
             Ollama Cloud
             <span className="text-[9px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded font-bold">FREE</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('local')}
+            className={`flex-1 py-3 text-sm font-bold transition-all flex items-center justify-center gap-2 ${activeTab === 'local'
+              ? 'text-purple-400 border-b-2 border-purple-400 bg-purple-500/5'
+              : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+          >
+            <Icons.Server className="w-4 h-4" />
+            Local Models
           </button>
         </div>
 
@@ -2093,12 +2156,54 @@ export // --- AI Settings Modal (Ollama Cloud & Model Control) ---
               {error && <div className="text-xs text-rose-500 font-medium bg-rose-500/10 p-3 rounded-lg border border-rose-500/20">{error}</div>}
             </div>
           )}
+
+          {activeTab === 'local' && (
+            <div className="p-6 space-y-4">
+              <div className="text-center py-8">
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 border ${localOllamaStatus.success ? 'bg-purple-500/20 border-purple-500/30' : 'bg-zinc-800 border-zinc-700'}`}>
+                  <Icons.Server className={`w-8 h-8 ${localOllamaStatus.success ? 'text-purple-400' : 'text-zinc-500'}`} />
+                </div>
+                <h4 className="text-white font-bold text-lg mb-2">Local Ollama Server</h4>
+                <p className={`text-sm mb-6 ${localOllamaStatus.success ? 'text-purple-400' : 'text-zinc-500'}`}>
+                  {localOllamaStatus.success ? `Connected • ${localOllamaStatus.models.length} models found` : `Not connected`}
+                </p>
+
+                {!localOllamaStatus.success && (
+                  <div className="bg-zinc-800/50 border border-zinc-700 rounded-xl p-4 max-w-md mx-auto text-xs text-zinc-400 text-left space-y-2">
+                    <p>Could not connect to a local Ollama instance at <code className="bg-black/50 px-1 py-0.5 rounded">http://127.0.0.1:11434</code>.</p>
+                    <p>Please ensure Ollama is installed and running on your computer. You can download it from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">ollama.com</a>.</p>
+                    <p className="text-zinc-500 text-[10px] pt-2">Error: {localOllamaStatus.error}</p>
+                  </div>
+                )}
+
+                {localOllamaStatus.success && (
+                  <div className="space-y-2 max-w-xs mx-auto">
+                    {localOllamaStatus.models.map(model => (
+                      <button
+                        key={model.name}
+                        onClick={() => dispatch({ type: 'SET_CHAT_MODEL', model: `local:${model.name}` })}
+                        className={`w-full flex items-center justify-between p-4 rounded-xl border transition-all ${state.chatSettings.activeModel === `local:${model.name}`
+                            ? 'bg-purple-500/10 border-purple-500/40 text-white'
+                            : 'bg-white/5 border-white/10 text-zinc-400 hover:border-white/20'
+                          }`}
+                      >
+                        <span className="font-mono text-sm">{model.name}</span>
+                        {state.chatSettings.activeModel === `local:${model.name}` && (
+                          <Icons.Check className="w-4 h-4 text-purple-400" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
         <div className="p-4 bg-white/5 border-t border-white/5 flex items-center justify-between shrink-0">
           <div className="text-xs text-zinc-500 flex items-center gap-2">
-            <div className={`w-2 h-2 rounded-full ${state.chatSettings.activeModel.startsWith('ollama:') ? 'bg-blue-500' : 'bg-emerald-500'} animate-pulse`} />
+            <div className={`w-2 h-2 rounded-full ${state.chatSettings.activeModel.startsWith('ollama:') ? 'bg-blue-500' : state.chatSettings.activeModel.startsWith('local:') ? 'bg-purple-500' : 'bg-emerald-500'} animate-pulse`} />
             Active: <span className="text-white font-mono">{state.chatSettings.activeModel}</span>
           </div>
           <button

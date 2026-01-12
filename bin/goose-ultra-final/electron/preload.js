@@ -96,7 +96,10 @@ contextBridge.exposeInMainWorld('electron', {
     ollama: {
         getKeyStatus: () => ipcRenderer.invoke('ollama-get-key-status'),
         saveKey: (key) => ipcRenderer.invoke('ollama-save-key', { key }),
-        getModels: () => ipcRenderer.invoke('ollama-get-models')
+        getModels: () => ipcRenderer.invoke('ollama-get-models'),
+        checkStatus: () => ipcRenderer.invoke('ollama-check-status'),
+        onStatusUpdate: (callback) => ipcRenderer.on('ollama-status-update', (_, status) => callback(status)),
+        removeStatusListener: () => ipcRenderer.removeAllListeners('ollama-status-update')
     },
 
     // ==========================================
