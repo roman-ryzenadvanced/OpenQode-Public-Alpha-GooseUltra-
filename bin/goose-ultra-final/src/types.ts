@@ -3,15 +3,7 @@
 export enum OrchestratorState {
   NoProject = 'NoProject',
   ProjectSelected = 'ProjectSelected',
-  IdeaCapture = 'IdeaCapture',
-  IQExchange = 'IQExchange',
-  Planning = 'Planning',
-  PlanReady = 'PlanReady',  // NEW: Plan generated, awaiting user approval
-  Building = 'Building',
-  PreviewLoading = 'PreviewLoading',
   PreviewReady = 'PreviewReady',
-  PreviewError = 'PreviewError',
-  Editing = 'Editing'
 }
 
 export enum GlobalMode {
@@ -26,14 +18,6 @@ export enum GlobalMode {
   Discover = 'Discover'
 }
 
-export enum TabId {
-  Start = 'Start',
-  Discover = 'Discover',
-  Plan = 'Plan',
-  Editor = 'Editor',
-  Preview = 'Preview',
-  ViControl = 'vi_control' // NEW
-}
 
 // VI CONTROL DATA MODELS (Contract v5)
 export interface ViHost {
@@ -113,7 +97,6 @@ export interface OrchestratorContext {
   state: OrchestratorState;
   globalMode: GlobalMode;
   activeProject: Project | null;
-  activeTab: TabId;
   projects: Project[];
   skills: {
     catalog: import('./types').SkillManifest[];

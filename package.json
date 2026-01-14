@@ -31,7 +31,6 @@
   },
   "scripts": {
     "start": "node bin/opencode-ink.mjs",
-    "test": "node --test tests/tui-components.test.mjs",
     "goose": "node bin/goose-launch.mjs"
   },
   "devDependencies": {

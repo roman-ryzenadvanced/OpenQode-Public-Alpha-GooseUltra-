@@ -180,11 +180,6 @@ ipcMain.handle('export-project-zip', async (_, { projectId }) => {
 ipcMain.on('chat-stream-start', async (event, { messages, model }) => {
     const window = BrowserWindow.fromWebContents(event.sender);
 
-    // Choose provider based on model prefix or name
-    // Default to qwen unless model starts with 'ollama:' or matches known ollama models
-    const isOllama = model?.startsWith('ollama:') || model === 'gpt-oss:120b';
-    const cleanModel = isOllama ? model.replace('ollama:', '') : model;
-
     const onChunk = (chunk) => {
         if (!window.isDestroyed()) window.webContents.send('chat-chunk', chunk);
     };
@@ -198,8 +193,11 @@ ipcMain.on('chat-stream-start', async (event, { messages, model }) => {
         if (!window.isDestroyed()) window.webContents.send('chat-status', status);
     };
 
-    if (isOllama) {
-        // Ensure key is loaded
+    if (model?.startsWith('local:')) {
+        const cleanModel = model.replace('local:', '');
+        ollamaApi.streamLocalChat(messages, cleanModel, onChunk, onComplete, onError, onStatus);
+    } else if (model?.startsWith('ollama:')) {
+        const cleanModel = model.replace('ollama:', '');
         const key = await getSecret('ollama-cloud-key');
         ollamaApi.setApiKey(key);
         ollamaApi.streamChat(messages, cleanModel, onChunk, onComplete, onError, onStatus);
@@ -225,6 +223,18 @@ ipcMain.handle('ollama-get-models', async () => {
     ollamaApi.setApiKey(key);
     return await ollamaApi.listModels();
 });
+
+ipcMain.handle('ollama-check-status', async () => {
+    return await ollamaApi.checkLocalOllamaStatus();
+});
+
+// Periodically check local Ollama status and send to frontend
+setInterval(async () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        const status = await ollamaApi.checkLocalOllamaStatus();
+        mainWindow.webContents.send('ollama-status-update', status);
+    }
+}, 15000); // Check every 15 seconds
 
 // FS Handlers
 ipcMain.handle('fs-list', async (_, path) => fsApi.listFiles(path));
